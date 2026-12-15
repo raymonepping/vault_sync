@@ -257,3 +257,39 @@ Open for the user (not code): narrow the VaultSyncDemo app's permissions to
 Secrets read/write and Metadata read; remove `vault_sync_fg`,
 `vault_sync_classic` and `Client_Secret` from `.env` (the build reads none
 of them).
+
+## Back after a month off: every token had died (2026-12-15)
+
+`make up` failed: vault-1..3 exited with `403 permission denied, invalid
+token` on `transit/encrypt/autounseal`. The lab had been off for more than
+32 days, and every long-lived token on both clusters had died with it: the
+three seal tokens (720h period) and the scoped tokens (768h period). The
+seal tokens could never have survived anyway: the `autounseal` policy did
+not allow `auth/token/lookup-self` or `renew-self`, so the nodes never
+renewed them (the same gap vault_dance and vault_handshake had).
+
+Recovery, root used twice at the user's command (D6):
+
+1. `vault/policies/seal/autounseal.hcl` gained `lookup-self` and
+   `renew-self`.
+2. `make root-regen` needs a token since Vault 2.2 (HCSEC-2026-08), and the
+   Ansible tokens were dead, so it gained `WINDOW=1`: for that one
+   generate-root, the cluster's config gets
+   `enable_unauthenticated_access = ["generate-root"]` and a SIGHUP, then its
+   exact bytes back and another SIGHUP on every exit path (vault_dance's
+   seal-admin-grant window). The key share is still required.
+3. The user ran `make root-regen CLUSTER=seal WINDOW=1`;
+   `VSYNC_ROOT_FILE=.secrets/vault/root-seal scripts/ansible.sh seal-init`
+   re-minted `tf-seal` and `ansible-seal`; `make vault-seal` applied the
+   policy; `make seal-token-rotate NODE=vault-1..3` gave each node a new,
+   renewable seal token; `make root-revoke CLUSTER=seal`.
+4. The user ran `make root-regen CLUSTER=vault WINDOW=1`;
+   `VSYNC_ROOT_FILE=.secrets/vault/root-vault scripts/ansible.sh bootstrap`
+   re-minted the cluster's scoped tokens; `make root-revoke CLUSTER=vault`.
+5. `make up` (18 s); `make verify` 75 of 77, the two misses a momentary
+   stage drift right after the start; `make drift` and `make idempotency`
+   then clean.
+
+Both config files were byte-identical after each window (`git diff` empty).
+Lesson for this lab: leaving it off for more than 32 days needs this
+recovery; `make up` within that period renews every scoped token.
