@@ -109,7 +109,10 @@ row A3 "Vault's fingerprint changed, labelled by ines" "$([ "$after" != "$before
 t0=$(date +%s)
 wait_for 20 ".secrets[] | select(.kv_name == \"$SECRET\") | .localstack_copy.fingerprint == .vault.fingerprint" && ok=yes || ok=no
 row A3 "the AWS copy follows" "$ok" "$(src "$SECRET" '.localstack_copy.fingerprint') after $(($(date +%s) - t0)) s"
-row A3 "GitHub's old record is now stale in the console" "$(srcis "$SECRET" '.github.state == "stale"')" "$(src "$SECRET" '.github.state')"
+# Stale needs Vault's GitHub association to report the new sync, which can land
+# seconds after the AWS copy; it then holds until gh_at reads GitHub again below.
+wait_for 20 ".secrets[] | select(.kv_name == \"$SECRET\") | .github.state == \"stale\"" && ok=yes || ok=no
+row A3 "GitHub's old record is now stale in the console" "$ok" "$(src "$SECRET" '.github.state') after $(($(date +%s) - t0)) s"
 gh2=$gh1
 for _ in $(seq 1 15); do
   gh2=$(gh_at)

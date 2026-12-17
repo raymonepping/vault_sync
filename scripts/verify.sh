@@ -18,12 +18,12 @@ bad() {
   printf '  \033[31m✗\033[0m %s\n' "$*"
   fail=$((fail + 1))
 }
-check() { # a failure shows the command's last lines (the lab's scripts never print a secret)
+check() { # a failure shows its FAIL rows, then the command's last lines (the lab's scripts never print a secret)
   local msg=$1
   shift
   if "$@" >"$TMP/check.out" 2>&1; then ok "$msg"; else
     bad "$msg"
-    grep -v '^ *$' "$TMP/check.out" | tail -6 | cut -c1-200 | sed 's/^/      /'
+    { grep -E '\bFAIL\b' "$TMP/check.out" | head -5 || true; grep -v '^ *$' "$TMP/check.out" | tail -6; } | cut -c1-200 | sed 's/^/      /'
   fi
 }
 healthy() {

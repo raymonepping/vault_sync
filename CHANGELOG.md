@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- `make rehearsal` A3 waits (up to 40 s) for GitHub's old record to turn
+  stale instead of reading it once: Vault's GitHub association can report
+  the new sync a few seconds after the AWS copy follows, and the check failed
+  3 runs in 5 (2026-12-17). Stale now shows after 2 to 3 s.
+- `make verify` shows a failed check's FAIL rows, not only its last six lines.
+
 ## 0.1.0 (2026-11-12)
 
 - A seal Vault and a three-node Vault Enterprise 2.2.1 Raft cluster with
